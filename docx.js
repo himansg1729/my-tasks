@@ -123,12 +123,12 @@
       if (i) parts.push(blank(), blank(), blank());
       parts.push(heading(QUAD_NAMES[q], QUAD_COLORS[q]));
       if (!items.length) parts.push(bullet(''));
-      items.forEach(t => parts.push(bullet(t.title + (t.due ? `  (by ${fmt(t.due)})` : ''))));
+      items.forEach(t => parts.push(bullet(t.title + (t.due ? `  (by ${fmt(t.due)})` : '') + (t.note ? ` – ${t.note}` : ''))));
     });
     const done = tasks.filter(t => t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
     if (done.length) {
       parts.push(blank(), blank(), blank(), heading('Done', '667085'));
-      done.forEach(t => parts.push(bullet(t.title, { strike: true })));
+      done.forEach(t => parts.push(bullet(t.title + (t.dropped ? ' – Not done' : '') + (t.note ? ` (${t.note})` : ''), { strike: true, color: t.dropped ? 'B4532A' : null })));
     }
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${parts.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;

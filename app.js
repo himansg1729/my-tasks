@@ -7,6 +7,7 @@ const QUADS = [
   { id: 'nn', name: 'Not urgent - Not important', short: 'Only if there is time', c: 'var(--nn)' }
 ];
 const LISTS = { pro: 'Professional', per: 'Personal' };
+const NOT_DONE = /\s*[–—-]+\s*not\s*done\.?\s*$/i;
 const KEY = 'mytasks.v1', UIKEY = 'mytasks.ui.v1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,7 +26,7 @@ let ui = {}; try { ui = JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch {
 const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch {} };
 
 let saved = Store.load();
-let tasks = saved?.tasks || null;
+let tasks = saved?.tasks ? normalize(saved.tasks) : null;
 if (!tasks && Array.isArray(window.SEED_TASKS)) tasks = normalize(window.SEED_TASKS);
 let list = ui.list || 'pro';
 const openDone = new Set(ui.openDone || []);
@@ -33,10 +34,10 @@ let query = '';
 
 function normalize(arr) {
   const base = Date.now();
-  return arr.map((t, i) => ({
+  return arr.map(t => (t.done && !t.dropped && NOT_DONE.test(t.title || '')) ? { ...t, title: t.title.replace(NOT_DONE, ''), dropped: true } : t).map((t, i) => ({
     id: t.id || uid(), title: String(t.title || '').trim(), list: t.list === 'per' ? 'per' : 'pro',
     quad: QUADS.some(q => q.id === t.quad) ? t.quad : 'ui', created: t.created || new Date().toISOString(),
-    due: t.due || null, done: !!t.done, doneAt: t.doneAt || null, order: t.order ?? base + i
+    due: t.due || null, done: !!t.done || !!t.dropped, dropped: !!t.dropped, note: String(t.note || '').trim(), doneAt: t.doneAt || null, order: t.order ?? base + i
   })).filter(t => t.title);
 }
 function commit() {
@@ -58,10 +59,12 @@ function hl(s) {
   return e.replace(new RegExp(q, 'gi'), m => `<mark>${m}</mark>`);
 }
 function item(t, c) {
-  const meta = [`<span>Added ${fmt(t.created)}</span>`, dueChip(t), t.done && t.doneAt ? `<span>Done ${fmt(t.doneAt)}</span>` : ''].filter(Boolean).join('');
-  return `<li class="task ${t.done ? 'done' : ''}" style="--c:${c}">
-    <button class="chk" data-act="toggle" data-id="${t.id}" aria-label="${t.done ? 'Mark not done' : 'Mark done'}: ${esc(t.title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
-    <button class="body" data-act="edit" data-id="${t.id}"><span class="title">${hl(t.title)}</span><span class="meta">${meta}</span></button>
+  const meta = [t.dropped ? '<span class="chip drop">Not done</span>' : '', `<span>Added ${fmt(t.created)}</span>`, dueChip(t),
+    t.done && t.doneAt ? `<span>${t.dropped ? 'Dropped' : 'Done'} ${fmt(t.doneAt)}</span>` : ''].filter(Boolean).join('');
+  const mark = t.dropped ? '<path d="M7 7l10 10M17 7 7 17"/>' : '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
+  return `<li class="task ${t.done ? 'done' : ''} ${t.dropped ? 'dropped' : ''}" style="--c:${c}">
+    <button class="chk" data-act="toggle" data-id="${t.id}" aria-label="${t.done ? 'Reopen' : 'Mark done'}: ${esc(t.title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${mark}</svg></button>
+    <button class="body" data-act="edit" data-id="${t.id}"><span class="title">${hl(t.title)}</span>${t.note ? `<span class="cmt">${hl(t.note)}</span>` : ''}<span class="meta">${meta}</span></button>
   </li>`;
 }
 function render() {
@@ -83,8 +86,9 @@ function render() {
     return;
   }
   const q = query.toLowerCase();
-  const mine = tasks.filter(t => t.list === list && (!q || t.title.toLowerCase().includes(q)));
-  $('view').innerHTML = `<div class="grid">${QUADS.map(Q => {
+  const mine = tasks.filter(t => t.list === list && (!q || (t.title + ' ' + (t.note || '')).toLowerCase().includes(q)));
+  const listEmpty = !tasks.some(t => t.list === list);
+  $('view').innerHTML = (listEmpty && !q ? `<section class="welcome" style="margin-top:0;margin-bottom:14px"><h2>Your ${LISTS[list]} list is empty</h2><p>Import your ${LISTS[list]} Word file, or add tasks with the button below.</p><div class="actions"><button class="primary" data-act="import">Import ${LISTS[list]} from Word</button></div></section>` : '') + `<div class="grid">${QUADS.map(Q => {
     const act = mine.filter(t => t.quad === Q.id && !t.done).sort((a, b) => a.order - b.order);
     const done = mine.filter(t => t.quad === Q.id && t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '') || b.order - a.order);
     const key = list + Q.id, open = openDone.has(key) || (q && done.length);
@@ -119,11 +123,12 @@ $('view').addEventListener('click', e => {
   const t = tasks?.find(x => x.id === b.dataset.id);
   if (b.dataset.act === 'toggle' && t) {
     const snap = snapshot();
-    t.done = !t.done; t.doneAt = t.done ? new Date().toISOString() : null;
+    t.done = !t.done; t.dropped = false; t.doneAt = t.done ? new Date().toISOString() : null;
     commit();
-    toast(t.done ? 'Marked done' : 'Marked not done', restoreTo(snap));
+    toast(t.done ? 'Marked done' : 'Reopened', restoreTo(snap));
   } else if (b.dataset.act === 'edit' && t) openEdit(t);
   else if (b.dataset.act === 'add') openEdit(null, b.dataset.quad);
+  else if (b.dataset.act === 'import') { forcedList = list; $('fileDocx').click(); }
   else if (b.dataset.act === 'more') {
     const k = b.dataset.key;
     openDone.has(k) ? openDone.delete(k) : openDone.add(k);
@@ -132,12 +137,14 @@ $('view').addEventListener('click', e => {
 });
 
 /* ---------- edit sheet ---------- */
-let editing = null, fList = 'pro', fQuad = 'ui';
+let editing = null, fList = 'pro', fQuad = 'ui', fStatus = 'open', forcedList = null;
 $('fQuad').innerHTML = QUADS.map(Q => `<button type="button" data-v="${Q.id}" style="--c:${Q.c}"><span class="dot"></span>${Q.name}</button>`).join('');
 function paintPickers() {
   for (const b of $('fList').children) b.setAttribute('aria-pressed', b.dataset.v === fList);
   for (const b of $('fQuad').children) b.setAttribute('aria-pressed', b.dataset.v === fQuad);
+  for (const b of $('fStatus').children) b.setAttribute('aria-pressed', b.dataset.v === fStatus);
 }
+$('fStatus').onclick = e => { const b = e.target.closest('button'); if (b) { fStatus = b.dataset.v; paintPickers(); } };
 $('fList').onclick = e => { const b = e.target.closest('button'); if (b) { fList = b.dataset.v; paintPickers(); } };
 $('fQuad').onclick = e => { const b = e.target.closest('button'); if (b) { fQuad = b.dataset.v; paintPickers(); } };
 $('clearDue').onclick = () => { $('fDue').value = ''; };
@@ -146,10 +153,12 @@ function openEdit(t, quad) {
   $('editTitle').textContent = t ? 'Edit task' : 'New task';
   $('fTitle').value = t ? t.title : '';
   $('fDue').value = t?.due || '';
+  $('fNote').value = t?.note || '';
+  fStatus = !t || !t.done ? 'open' : t.dropped ? 'dropped' : 'done';
   fList = t ? t.list : list; fQuad = t ? t.quad : quad || 'ui';
   $('delBtn').hidden = !t;
   $('saveBtn').textContent = t ? 'Save' : 'Add task';
-  $('fInfo').textContent = t ? `Added ${fmt(t.created, true)}${t.done && t.doneAt ? ` · Done ${fmt(t.doneAt, true)}` : ''}` : `Will be saved with today's date, ${fmt(localDay(), true)}.`;
+  $('fInfo').textContent = t ? `Added ${fmt(t.created, true)}${t.done && t.doneAt ? ` · ${t.dropped ? 'Dropped' : 'Done'} ${fmt(t.doneAt, true)}` : ''}` : `Will be saved with today's date, ${fmt(localDay(), true)}.`;
   paintPickers();
   open('editScrim');
   setTimeout(() => $('fTitle').focus(), 60);
@@ -162,12 +171,15 @@ $('editForm').addEventListener('submit', e => {
   const snap = snapshot();
   if (editing) {
     const moved = editing.list !== fList || editing.quad !== fQuad;
-    Object.assign(editing, { title, list: fList, quad: fQuad, due: $('fDue').value || null });
+    const was = !editing.done ? 'open' : editing.dropped ? 'dropped' : 'done';
+    Object.assign(editing, { title, list: fList, quad: fQuad, due: $('fDue').value || null, note: $('fNote').value.trim() });
+    if (was !== fStatus) Object.assign(editing, { done: fStatus !== 'open', dropped: fStatus === 'dropped', doneAt: fStatus === 'open' ? null : new Date().toISOString() });
     if (moved) editing.order = Date.now();
     close('editScrim'); commit();
     toast(moved ? `Moved to ${LISTS[fList]} · ${QUADS.find(q => q.id === fQuad).name}` : 'Saved', restoreTo(snap));
   } else {
-    tasks.push({ id: uid(), title, list: fList, quad: fQuad, created: new Date().toISOString(), due: $('fDue').value || null, done: false, doneAt: null, order: Date.now() });
+    tasks.push({ id: uid(), title, list: fList, quad: fQuad, created: new Date().toISOString(), due: $('fDue').value || null, note: $('fNote').value.trim(),
+      done: fStatus !== 'open', dropped: fStatus === 'dropped', doneAt: fStatus === 'open' ? null : new Date().toISOString(), order: Date.now() });
     close('editScrim');
     if (fList !== list) { list = fList; ui.list = list; saveUi(); }
     commit(); toast('Task added', restoreTo(snap));
@@ -242,9 +254,10 @@ $('fileDocx').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   for (const f of files) {
     const n = f.name.toLowerCase();
-    const l = n.includes('profession') ? 'pro' : n.includes('personal') ? 'per' : null;
+    const l = forcedList || (n.includes('profession') ? 'pro' : n.includes('personal') ? 'per' : null);
     if (l) await importFile(f, l); else pending.push(f);
   }
+  forcedList = null;
   nextPending();
 };
 function nextPending() {
