@@ -1,0 +1,279 @@
+/* My Tasks: two lists, four quadrants each. Data lives in this browser (localStorage). */
+{
+const QUADS = [
+  { id: 'ui', name: 'Urgent - Important', short: 'Do first', c: 'var(--ui)' },
+  { id: 'un', name: 'Urgent - Not important', short: 'Do soon, keep it quick', c: 'var(--un)' },
+  { id: 'ni', name: 'Not urgent - Important', short: 'Plan a time for it', c: 'var(--ni)' },
+  { id: 'nn', name: 'Not urgent - Not important', short: 'Only if there is time', c: 'var(--nn)' }
+];
+const LISTS = { pro: 'Professional', per: 'Personal' };
+const KEY = 'mytasks.v1', UIKEY = 'mytasks.ui.v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const pad = n => String(n).padStart(2, '0');
+const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const asDate = s => new Date(s.length === 10 ? s + 'T00:00:00' : s);
+const fmt = (s, year) => asDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year || asDate(s).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+
+/* ---------- storage (swapped for cloud sync in phase 2) ---------- */
+const Store = {
+  load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
+  save(tasks) { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, tasks })); return true; } catch { return false; } }
+};
+let ui = {}; try { ui = JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch {}
+const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch {} };
+
+let saved = Store.load();
+let tasks = saved?.tasks || null;
+if (!tasks && Array.isArray(window.SEED_TASKS)) tasks = normalize(window.SEED_TASKS);
+let list = ui.list || 'pro';
+const openDone = new Set(ui.openDone || []);
+let query = '';
+
+function normalize(arr) {
+  const base = Date.now();
+  return arr.map((t, i) => ({
+    id: t.id || uid(), title: String(t.title || '').trim(), list: t.list === 'per' ? 'per' : 'pro',
+    quad: QUADS.some(q => q.id === t.quad) ? t.quad : 'ui', created: t.created || new Date().toISOString(),
+    due: t.due || null, done: !!t.done, doneAt: t.doneAt || null, order: t.order ?? base + i
+  })).filter(t => t.title);
+}
+function commit() {
+  if (!Store.save(tasks)) toast('Could not save. Storage may be full or blocked.');
+  render();
+}
+
+/* ---------- rendering ---------- */
+function dueChip(t) {
+  if (!t.due || t.done) return t.due ? `<span>Due ${fmt(t.due)}</span>` : '';
+  const days = Math.round((asDate(t.due) - asDate(localDay())) / 864e5);
+  const label = days < 0 ? `Overdue · ${fmt(t.due)}` : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${fmt(t.due)}`;
+  return `<span class="chip ${days < 0 ? 'late' : days <= 1 ? 'soon' : ''}">${label}</span>`;
+}
+function hl(s) {
+  const e = esc(s);
+  if (!query) return e;
+  const q = esc(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return e.replace(new RegExp(q, 'gi'), m => `<mark>${m}</mark>`);
+}
+function item(t, c) {
+  const meta = [`<span>Added ${fmt(t.created)}</span>`, dueChip(t), t.done && t.doneAt ? `<span>Done ${fmt(t.doneAt)}</span>` : ''].filter(Boolean).join('');
+  return `<li class="task ${t.done ? 'done' : ''}" style="--c:${c}">
+    <button class="chk" data-act="toggle" data-id="${t.id}" aria-label="${t.done ? 'Mark not done' : 'Mark done'}: ${esc(t.title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+    <button class="body" data-act="edit" data-id="${t.id}"><span class="title">${hl(t.title)}</span><span class="meta">${meta}</span></button>
+  </li>`;
+}
+function render() {
+  $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  for (const l of Object.keys(LISTS)) {
+    $('tab-' + l).setAttribute('aria-selected', l === list);
+    $('n-' + l).textContent = tasks ? tasks.filter(t => t.list === l && !t.done).length : '';
+  }
+  $('fab').hidden = !tasks;
+  if (!tasks) {
+    $('view').innerHTML = `<section class="welcome">
+      <h2>Welcome</h2>
+      <p>Bring in your tasks from your Word files, or start with empty lists. Files named Personal or Professional go to that list.</p>
+      <div class="actions"><button class="primary" id="wImport">Import from Word</button><button class="ghost" id="wRestore">Restore a backup</button><button class="ghost" id="wFresh">Start empty</button></div>
+    </section>`;
+    $('wImport').onclick = () => $('fileDocx').click();
+    $('wRestore').onclick = () => $('fileJson').click();
+    $('wFresh').onclick = () => { tasks = []; commit(); };
+    return;
+  }
+  const q = query.toLowerCase();
+  const mine = tasks.filter(t => t.list === list && (!q || t.title.toLowerCase().includes(q)));
+  $('view').innerHTML = `<div class="grid">${QUADS.map(Q => {
+    const act = mine.filter(t => t.quad === Q.id && !t.done).sort((a, b) => a.order - b.order);
+    const done = mine.filter(t => t.quad === Q.id && t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '') || b.order - a.order);
+    const key = list + Q.id, open = openDone.has(key) || (q && done.length);
+    return `<section class="quad" style="--c:${Q.c}">
+      <div class="qh"><span class="dot"></span><h2>${Q.name}<small>${act.length} open · ${Q.short}</small></h2>
+        <button class="qadd" data-act="add" data-quad="${Q.id}" aria-label="Add a task to ${Q.name}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+      ${act.length ? `<ul>${act.map(t => item(t, Q.c)).join('')}</ul>` : `<div class="empty">${q ? 'No matches.' : 'Nothing here.'}</div>`}
+      ${done.length ? `<button class="more" data-act="more" data-key="${key}" aria-expanded="${!!open}">Completed (${done.length})<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        ${open ? `<ul class="donelist">${done.map(t => item(t, Q.c)).join('')}</ul>` : ''}` : ''}
+    </section>`;
+  }).join('')}</div>`;
+}
+
+/* ---------- toast with undo ---------- */
+let undoFn = null, toastTimer;
+function toast(msg, undo) {
+  $('toastMsg').textContent = msg;
+  undoFn = undo || null;
+  $('toastUndo').hidden = !undo;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').classList.remove('show'); undoFn = null; }, 5000);
+}
+$('toastUndo').onclick = () => { if (undoFn) undoFn(); $('toast').classList.remove('show'); undoFn = null; };
+const snapshot = () => JSON.parse(JSON.stringify(tasks));
+const restoreTo = snap => () => { tasks = snap; commit(); };
+
+/* ---------- task actions ---------- */
+$('view').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const t = tasks?.find(x => x.id === b.dataset.id);
+  if (b.dataset.act === 'toggle' && t) {
+    const snap = snapshot();
+    t.done = !t.done; t.doneAt = t.done ? new Date().toISOString() : null;
+    commit();
+    toast(t.done ? 'Marked done' : 'Marked not done', restoreTo(snap));
+  } else if (b.dataset.act === 'edit' && t) openEdit(t);
+  else if (b.dataset.act === 'add') openEdit(null, b.dataset.quad);
+  else if (b.dataset.act === 'more') {
+    const k = b.dataset.key;
+    openDone.has(k) ? openDone.delete(k) : openDone.add(k);
+    ui.openDone = [...openDone]; saveUi(); render();
+  }
+});
+
+/* ---------- edit sheet ---------- */
+let editing = null, fList = 'pro', fQuad = 'ui';
+$('fQuad').innerHTML = QUADS.map(Q => `<button type="button" data-v="${Q.id}" style="--c:${Q.c}"><span class="dot"></span>${Q.name}</button>`).join('');
+function paintPickers() {
+  for (const b of $('fList').children) b.setAttribute('aria-pressed', b.dataset.v === fList);
+  for (const b of $('fQuad').children) b.setAttribute('aria-pressed', b.dataset.v === fQuad);
+}
+$('fList').onclick = e => { const b = e.target.closest('button'); if (b) { fList = b.dataset.v; paintPickers(); } };
+$('fQuad').onclick = e => { const b = e.target.closest('button'); if (b) { fQuad = b.dataset.v; paintPickers(); } };
+$('clearDue').onclick = () => { $('fDue').value = ''; };
+function openEdit(t, quad) {
+  editing = t;
+  $('editTitle').textContent = t ? 'Edit task' : 'New task';
+  $('fTitle').value = t ? t.title : '';
+  $('fDue').value = t?.due || '';
+  fList = t ? t.list : list; fQuad = t ? t.quad : quad || 'ui';
+  $('delBtn').hidden = !t;
+  $('saveBtn').textContent = t ? 'Save' : 'Add task';
+  $('fInfo').textContent = t ? `Added ${fmt(t.created, true)}${t.done && t.doneAt ? ` · Done ${fmt(t.doneAt, true)}` : ''}` : `Will be saved with today's date, ${fmt(localDay(), true)}.`;
+  paintPickers();
+  open('editScrim');
+  setTimeout(() => $('fTitle').focus(), 60);
+}
+$('fTitle').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('editForm').requestSubmit(); } });
+$('editForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const title = $('fTitle').value.replace(/\s+/g, ' ').trim();
+  if (!title) return $('fTitle').focus();
+  const snap = snapshot();
+  if (editing) {
+    const moved = editing.list !== fList || editing.quad !== fQuad;
+    Object.assign(editing, { title, list: fList, quad: fQuad, due: $('fDue').value || null });
+    if (moved) editing.order = Date.now();
+    close('editScrim'); commit();
+    toast(moved ? `Moved to ${LISTS[fList]} · ${QUADS.find(q => q.id === fQuad).name}` : 'Saved', restoreTo(snap));
+  } else {
+    tasks.push({ id: uid(), title, list: fList, quad: fQuad, created: new Date().toISOString(), due: $('fDue').value || null, done: false, doneAt: null, order: Date.now() });
+    close('editScrim');
+    if (fList !== list) { list = fList; ui.list = list; saveUi(); }
+    commit(); toast('Task added', restoreTo(snap));
+  }
+});
+$('delBtn').onclick = () => {
+  const snap = snapshot();
+  tasks = tasks.filter(t => t !== editing);
+  close('editScrim'); commit(); toast('Task deleted', restoreTo(snap));
+};
+
+/* ---------- sheets ---------- */
+function open(id) { $(id).classList.add('open'); }
+function close(id) { $(id).classList.remove('open'); }
+for (const s of document.querySelectorAll('.scrim')) s.addEventListener('click', e => { if (e.target === s) close(s.id); });
+addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.scrim.open').forEach(s => close(s.id)); });
+
+/* ---------- header ---------- */
+document.querySelector('.tabs').onclick = e => {
+  const b = e.target.closest('.tab'); if (!b) return;
+  list = b.dataset.list; ui.list = list; saveUi(); render(); scrollTo({ top: 0 });
+};
+$('fab').onclick = () => openEdit(null);
+$('menuBtn').onclick = () => { $('mExportSub').textContent = `${LISTS[list]}.docx`; open('menuScrim'); };
+$('searchBtn').onclick = () => {
+  const box = $('searchBox'); box.classList.toggle('open');
+  if (box.classList.contains('open')) $('q').focus(); else { query = ''; $('q').value = ''; render(); }
+};
+$('q').addEventListener('input', e => { query = e.target.value.trim(); render(); });
+
+/* ---------- files ---------- */
+function download(name, data, type) {
+  try {
+    const url = URL.createObjectURL(new Blob([data], { type }));
+    const a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return true;
+  } catch { toast('Downloads are blocked here.'); return false; }
+}
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const exportList = l => download(`${LISTS[l]}.docx`, Docx.exportDocx(tasks.filter(t => t.list === l)), DOCX);
+$('mExport').onclick = () => { close('menuScrim'); exportList(list) && toast(`Exported ${LISTS[list]}.docx`); };
+$('mExportBoth').onclick = () => { close('menuScrim'); exportList('pro'); setTimeout(() => exportList('per') && toast('Exported both lists'), 600); };
+$('mBackup').onclick = () => {
+  close('menuScrim');
+  download(`my-tasks-backup-${localDay()}.json`, JSON.stringify({ app: 'my-tasks', v: 1, saved: new Date().toISOString(), tasks }, null, 1), 'application/json') && toast('Backup saved');
+};
+$('mRestore').onclick = () => { close('menuScrim'); $('fileJson').click(); };
+$('mImport').onclick = () => { close('menuScrim'); $('fileDocx').click(); };
+$('mClear').onclick = () => {
+  close('menuScrim');
+  const snap = snapshot(), n = tasks.filter(t => t.list === list && t.done).length;
+  if (!n) return toast('No completed tasks in this list');
+  tasks = tasks.filter(t => !(t.list === list && t.done)); commit();
+  toast(`Removed ${n} completed`, restoreTo(snap));
+};
+$('fileJson').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const arr = Array.isArray(data) ? data : data.tasks;
+    if (!Array.isArray(arr)) throw 0;
+    const snap = tasks ? snapshot() : null;
+    tasks = normalize(arr); commit();
+    toast(`Restored ${tasks.length} tasks`, snap ? restoreTo(snap) : null);
+  } catch { toast('That file is not a My Tasks backup'); }
+};
+let pending = [];
+$('fileDocx').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  for (const f of files) {
+    const n = f.name.toLowerCase();
+    const l = n.includes('profession') ? 'pro' : n.includes('personal') ? 'per' : null;
+    if (l) await importFile(f, l); else pending.push(f);
+  }
+  nextPending();
+};
+function nextPending() {
+  if (!pending.length) return;
+  $('pickNote').textContent = pending[0].name;
+  open('pickScrim');
+}
+document.querySelector('#pickScrim .actions').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  close('pickScrim'); await importFile(pending.shift(), b.dataset.v); nextPending();
+};
+async function importFile(f, l) {
+  try {
+    const found = await Docx.importDocx(await f.arrayBuffer(), l);
+    const snap = tasks ? snapshot() : null;
+    tasks = tasks || [];
+    const have = new Set(tasks.filter(t => t.list === l).map(t => t.title.toLowerCase()));
+    const fresh = normalize(found.filter(t => !have.has(t.title.toLowerCase())));
+    tasks.push(...fresh);
+    list = l; ui.list = l; saveUi(); commit();
+    toast(`Imported ${fresh.length} tasks into ${LISTS[l]}${found.length > fresh.length ? ` (${found.length - fresh.length} already there)` : ''}`, snap ? restoreTo(snap) : null);
+  } catch (err) { toast(`Could not read ${f.name}: ${err.message || err}`); }
+}
+
+/* ---------- start ---------- */
+if (tasks && !saved) Store.save(tasks);
+render();
+setInterval(() => { if (!document.querySelector('.scrim.open')) render(); }, 60000);
+$('storeNote').textContent = 'Tasks are saved on this device. Save a backup now and then.';
+try { navigator.storage?.persist?.(); } catch {}
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}

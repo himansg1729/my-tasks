@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Tasks</title>
+<meta name="claude:search" content="A personal to-do app with two lists, Professional and Personal, each split into the four urgent and important quadrants of an Eisenhower matrix. You add tasks with an optional due date, tick them off to strike them through, move them between lists and quadrants, and export each list to Word.">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#eef1f4,#0b1220);--card:light-dark(#ffffff,#121a2b);--ink:light-dark(#0b1220,#eef2f7);
+--mute:light-dark(#5d6878,#93a0b4);--line:light-dark(#e2e6ec,#1f2a3f);--soft:light-dark(#f5f7f9,#0f1726);
+--head:#0b1220;--headink:#f4f6fa;--accent:#3b82f6;
+--ui:#e8251a;--un:#e08a00;--ni:#2563eb;--nn:#7a8596;--r:18px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;margin:0}
+
+header{background:var(--head);color:var(--headink);padding:calc(env(safe-area-inset-top) + 18px) 16px 0;position:sticky;top:0;z-index:5}
+.bar,.wrap{max-width:1240px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:12px}
+.bar h1{font-size:30px;line-height:1.05;font-weight:700;letter-spacing:-.02em;flex:1}
+.date{font-size:13px;color:#93a0b4;margin-top:2px;font-weight:500}
+.iconbtn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:inherit}
+.iconbtn:hover{background:rgba(255,255,255,.08)}
+.iconbtn svg{width:22px;height:22px}
+.tabs{display:flex;gap:6px;margin:16px auto 0;max-width:1240px}
+.tab{flex:1;max-width:240px;padding:12px 8px 14px;font-weight:600;color:#93a0b4;border-bottom:3px solid transparent;display:flex;justify-content:center;gap:8px;align-items:center}
+.tab[aria-selected=true]{color:#fff;border-color:#fff}
+.tab .n{font-size:12px;background:rgba(255,255,255,.12);padding:1px 8px;border-radius:99px;font-weight:600}
+
+main{padding:16px 16px calc(110px + env(safe-area-inset-bottom))}
+.grid{display:grid;gap:14px;max-width:1240px;margin:0 auto;align-items:start}
+@media(min-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.quad{background:var(--card);border-radius:var(--r);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
+.qh{display:flex;align-items:center;gap:10px;padding:14px 10px 10px 16px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+.qh h2{font-size:17px;font-weight:600;flex:1;line-height:1.2}
+.qh h2 small{display:block;font:500 12px Inter,sans-serif;color:var(--mute);margin-top:2px}
+.qadd{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--c)}
+.qadd:hover{background:var(--soft)}
+ul{list-style:none;margin:0;padding:0}
+.task{display:flex;gap:12px;align-items:flex-start;padding:10px 12px 10px 14px;border-top:1px solid var(--line)}
+.task:first-child{border-top:0}
+.chk{width:26px;height:26px;border-radius:50%;border:2px solid color-mix(in srgb,var(--c) 70%,var(--line));flex:none;margin-top:1px;display:grid;place-items:center;transition:background .15s}
+.chk svg{width:14px;height:14px;opacity:0;color:#fff}
+.done .chk{background:var(--c);border-color:var(--c)}.done .chk svg{opacity:1}
+.body{flex:1;text-align:left;padding:1px 0;display:block;width:100%}
+.title{display:block;font-weight:500;overflow-wrap:anywhere}
+.done .title{text-decoration:line-through;color:var(--mute);font-weight:400}
+.meta{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;color:var(--mute);margin-top:3px}
+.chip{padding:0 8px;border-radius:99px;background:var(--soft);font-weight:500}
+.chip.late{background:color-mix(in srgb,var(--ui) 14%,transparent);color:var(--ui)}
+.chip.soon{background:color-mix(in srgb,var(--un) 16%,transparent);color:light-dark(#9a5b00,#f3b34c)}
+.empty{padding:6px 16px 16px;color:var(--mute);font-size:14px}
+.more{display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px 16px;border-top:1px solid var(--line);color:var(--mute);font-size:14px;font-weight:500;margin-top:auto}
+.more svg{width:16px;height:16px;transition:transform .2s}.more[aria-expanded=true] svg{transform:rotate(180deg)}
+.donelist{background:var(--soft)}
+
+.fab{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));height:58px;padding:0 22px 0 18px;border-radius:20px;background:var(--head);color:#fff;display:flex;align-items:center;gap:8px;font-weight:600;box-shadow:0 10px 30px rgba(11,18,32,.35);z-index:6}
+:root{--fabbg:light-dark(#0b1220,#3b82f6)}.fab{background:var(--fabbg)}
+.fab svg{width:22px;height:22px}
+
+.scrim{position:fixed;inset:0;background:rgba(5,10,20,.5);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.scrim.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:10px 20px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:up .22s ease-out}
+@media(min-width:700px){.scrim{align-items:center}.sheet{border-radius:24px}}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}}
+.grab{width:40px;height:4px;border-radius:9px;background:var(--line);margin:4px auto 14px}
+.sheet h3{font-size:22px;margin-bottom:14px}
+label.f{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:16px 0 6px}
+.in{width:100%;font-size:16px;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--soft)}
+textarea.in{resize:vertical;min-height:52px;font-family:inherit}
+.seg{display:flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{flex:1;padding:10px;border-radius:9px;font-weight:600;color:var(--mute);min-height:44px}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.qpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qpick button{text-align:left;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center;min-height:52px;line-height:1.25}
+.qpick button[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent)}
+.row{display:flex;gap:8px;align-items:center}
+.row .in{flex:1}
+.ghost{padding:10px 12px;border-radius:10px;color:var(--mute);font-weight:500;min-height:44px}
+.actions{display:flex;gap:10px;margin-top:22px}
+.primary{flex:1;background:var(--fabbg);color:#fff;font-weight:600;padding:14px;border-radius:14px;min-height:50px}
+.danger{color:var(--ui);font-weight:600;padding:14px 16px;border-radius:14px;background:color-mix(in srgb,var(--ui) 10%,transparent)}
+.note{font-size:13px;color:var(--mute);margin-top:12px}
+.menu button.mi{display:flex;gap:14px;align-items:center;width:100%;padding:14px 6px;border-top:1px solid var(--line);text-align:left;font-weight:500}
+.menu button.mi:first-of-type{border-top:0}
+.menu .mi svg{width:22px;height:22px;color:var(--mute);flex:none}
+.menu .mi small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0b1220;color:#fff;padding:10px 10px 10px 18px;border-radius:14px;display:none;align-items:center;gap:12px;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 32px);font-size:15px}
+.toast.show{display:flex}
+.toast button{color:#8fc1ff;font-weight:600;padding:8px 10px}
+
+.welcome{max-width:620px;margin:24px auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px}
+.welcome h2{font-size:24px;margin-bottom:6px}
+.welcome p{color:var(--mute);margin:0 0 18px}
+.welcome .actions{flex-wrap:wrap}
+.search{display:none;max-width:1240px;margin:0 auto 14px}
+.search.open{display:block}
+mark{background:color-mix(in srgb,var(--un) 30%,transparent);color:inherit;border-radius:3px}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div style="flex:1">
+      <h1>My Tasks</h1>
+      <div class="date" id="today"></div>
+    </div>
+    <button class="iconbtn" id="searchBtn" aria-label="Search tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+    <button class="iconbtn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-pro" data-list="pro">Professional <span class="n" id="n-pro"></span></button>
+    <button class="tab" role="tab" id="tab-per" data-list="per">Personal <span class="n" id="n-per"></span></button>
+  </nav>
+</header>
+
+<main>
+  <div class="search" id="searchBox"><input class="in" id="q" type="search" placeholder="Search this list" autocomplete="off"></div>
+  <div id="view"></div>
+</main>
+
+<button class="fab" id="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add task</button>
+
+<div class="scrim" id="editScrim">
+  <form class="sheet" id="editForm" autocomplete="off">
+    <div class="grab"></div>
+    <h3 id="editTitle">New task</h3>
+    <label class="f" for="fTitle">Task</label>
+    <textarea class="in" id="fTitle" rows="2" placeholder="What needs doing?" required></textarea>
+    <label class="f">List</label>
+    <div class="seg" id="fList"><button type="button" data-v="pro">Professional</button><button type="button" data-v="per">Personal</button></div>
+    <label class="f">Priority</label>
+    <div class="qpick" id="fQuad"></div>
+    <label class="f" for="fDue">Due date (optional)</label>
+    <div class="row"><input class="in" id="fDue" type="date"><button type="button" class="ghost" id="clearDue">Clear</button></div>
+    <div class="note" id="fInfo"></div>
+    <div class="actions">
+      <button type="button" class="danger" id="delBtn">Delete</button>
+      <button type="submit" class="primary" id="saveBtn">Save</button>
+    </div>
+  </form>
+</div>
+
+<div class="scrim" id="menuScrim">
+  <div class="sheet menu">
+    <div class="grab"></div>
+    <h3>Menu</h3>
+    <button class="mi" id="mExport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13l1.5 5 2.5-4 2.5 4L16 13"/></svg><span>Export this list to Word<small id="mExportSub"></small></span></button>
+    <button class="mi" id="mExportBoth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l4 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/></svg><span>Export both lists to Word<small>Professional.docx and Personal.docx</small></span></button>
+    <button class="mi" id="mImport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span>Import from a Word file<small>Adds the tasks of a .docx file to a list</small></span></button>
+    <button class="mi" id="mBackup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg><span>Save a backup<small>One file with every task, to restore later</small></span></button>
+    <button class="mi" id="mRestore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Restore a backup<small>Replaces every task with the backup's</small></span></button>
+    <button class="mi" id="mClear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Clear completed tasks<small>Removes struck-through tasks from this list</small></span></button>
+    <p class="note" id="storeNote"></p>
+  </div>
+</div>
+
+<div class="scrim" id="pickScrim">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>Import into which list?</h3>
+    <p class="note" id="pickNote" style="margin-top:0"></p>
+    <div class="actions"><button class="primary" data-v="pro">Professional</button><button class="primary" data-v="per">Personal</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo">Undo</button></div>
+<input type="file" id="fileDocx" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
+<input type="file" id="fileJson" accept=".json,application/json" hidden>
+
+<script src="docx.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
