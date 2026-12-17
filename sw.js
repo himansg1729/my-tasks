@@ -1,5 +1,5 @@
 /* Offline support: serve the app from cache, refresh it in the background. */
-const CACHE = 'mytasks-v1';
+const CACHE = 'mytasks-v2';
 const FILES = ['./', 'index.html', 'app.js', 'docx.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

@@ -109,6 +109,7 @@ textarea.in{resize:vertical;min-height:52px;font-family:inherit}
 .welcome .actions{flex-wrap:wrap}
 .search{display:none;max-width:1240px;margin:0 auto 14px}
 .search.open{display:block}
+.install{background:#fff;color:#0b1220;font-weight:600;font-size:14px;padding:0 14px;height:36px;border-radius:99px}
 mark{background:color-mix(in srgb,var(--un) 30%,transparent);color:inherit;border-radius:3px}
 </style>
 </head>
@@ -119,6 +120,7 @@ mark{background:color-mix(in srgb,var(--un) 30%,transparent);color:inherit;borde
       <h1>My Tasks</h1>
       <div class="date" id="today"></div>
     </div>
+    <button class="install" id="installBtn" hidden>Install app</button>
     <button class="iconbtn" id="searchBtn" aria-label="Search tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
     <button class="iconbtn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </div>
@@ -165,6 +167,7 @@ mark{background:color-mix(in srgb,var(--un) 30%,transparent);color:inherit;borde
     <button class="mi" id="mBackup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg><span>Save a backup<small>One file with every task, to restore later</small></span></button>
     <button class="mi" id="mRestore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Restore a backup<small>Replaces every task with the backup's</small></span></button>
     <button class="mi" id="mClear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Clear completed tasks<small>Removes struck-through tasks from this list</small></span></button>
+    <button class="mi" id="mInstall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 8v7M9 12l3 3 3-3"/></svg><span>Install on this device<small id="mInstallSub">Adds My Tasks to your home screen</small></span></button>
     <p class="note" id="storeNote"></p>
   </div>
 </div>

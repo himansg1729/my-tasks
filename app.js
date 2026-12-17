@@ -106,7 +106,7 @@ function toast(msg, undo) {
   $('toastUndo').hidden = !undo;
   $('toast').classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').classList.remove('show'); undoFn = null; }, 5000);
+  toastTimer = setTimeout(() => { $('toast').classList.remove('show'); undoFn = null; }, undo ? 5000 : 7000);
 }
 $('toastUndo').onclick = () => { if (undoFn) undoFn(); $('toast').classList.remove('show'); undoFn = null; };
 const snapshot = () => JSON.parse(JSON.stringify(tasks));
@@ -268,6 +268,22 @@ async function importFile(f, l) {
     toast(`Imported ${fresh.length} tasks into ${LISTS[l]}${found.length > fresh.length ? ` (${found.length - fresh.length} already there)` : ''}`, snap ? restoreTo(snap) : null);
   } catch (err) { toast(`Could not read ${f.name}: ${err.message || err}`); }
 }
+
+/* ---------- install ---------- */
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+addEventListener('appinstalled', () => { installEvt = null; $('installBtn').hidden = true; toast('Installed. Open My Tasks from your home screen.'); });
+async function install() {
+  close('menuScrim');
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('installBtn').hidden = true; return; }
+  if (standalone()) return toast('My Tasks is already installed');
+  const inApp = /FBAN|FBAV|Instagram|WhatsApp|; wv\)|GSA\//.test(navigator.userAgent);
+  toast(inApp ? 'Open this link in Chrome first, then install from there.' : 'In Chrome: tap the ⋮ menu, then "Add to home screen", then "Install".');
+}
+$('installBtn').onclick = install;
+$('mInstall').onclick = install;
+if (standalone()) $('mInstall').hidden = true;
 
 /* ---------- start ---------- */
 if (tasks && !saved) Store.save(tasks);
