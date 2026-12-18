@@ -40,10 +40,13 @@ function normalize(arr) {
     due: t.due || null, done: !!t.done || !!t.dropped, dropped: !!t.dropped, note: String(t.note || '').trim(), doneAt: t.doneAt || null, order: t.order ?? base + i
   })).filter(t => t.title);
 }
+const hooks = { afterCommit: null, syncClick: null };
 function commit() {
   if (!Store.save(tasks)) toast('Could not save. Storage may be full or blocked.');
   render();
+  try { hooks.afterCommit?.(tasks); } catch (e) { console.error(e); }
 }
+let syncState = { on: false, label: '' };
 
 /* ---------- rendering ---------- */
 function dueChip(t) {
@@ -68,7 +71,7 @@ function item(t, c) {
   </li>`;
 }
 function render() {
-  $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (syncState.on ? ' · Synced' : '');
   for (const l of Object.keys(LISTS)) {
     $('tab-' + l).setAttribute('aria-selected', l === list);
     $('n-' + l).textContent = tasks ? tasks.filter(t => t.list === l && !t.done).length : '';
@@ -78,9 +81,11 @@ function render() {
     $('view').innerHTML = `<section class="welcome">
       <h2>Welcome</h2>
       <p>Bring in your tasks from your Word files, or start with empty lists. Files named Personal or Professional go to that list.</p>
-      <div class="actions"><button class="primary" id="wImport">Import from Word</button><button class="ghost" id="wRestore">Restore a backup</button><button class="ghost" id="wFresh">Start empty</button></div>
+      <div class="actions"><button class="primary" id="wSync">Sign in to sync</button><button class="primary" id="wImport">Import from Word</button><button class="ghost" id="wRestore">Restore a backup</button><button class="ghost" id="wFresh">Start empty</button></div>
     </section>`;
     $('wImport').onclick = () => $('fileDocx').click();
+    $('wSync').onclick = () => hooks.syncClick ? hooks.syncClick() : toast('Sync is still loading. Check your internet and try again.');
+    $('wSync').hidden = syncState.on;
     $('wRestore').onclick = () => $('fileJson').click();
     $('wFresh').onclick = () => { tasks = []; commit(); };
     return;
@@ -169,6 +174,7 @@ $('editForm').addEventListener('submit', e => {
   const title = $('fTitle').value.replace(/\s+/g, ' ').trim();
   if (!title) return $('fTitle').focus();
   const snap = snapshot();
+  if (editing) editing = tasks.find(t => t.id === editing.id) || null;
   if (editing) {
     const moved = editing.list !== fList || editing.quad !== fQuad;
     const was = !editing.done ? 'open' : editing.dropped ? 'dropped' : 'done';
@@ -187,7 +193,7 @@ $('editForm').addEventListener('submit', e => {
 });
 $('delBtn').onclick = () => {
   const snap = snapshot();
-  tasks = tasks.filter(t => t !== editing);
+  tasks = tasks.filter(t => t.id !== editing.id);
   close('editScrim'); commit(); toast('Task deleted', restoreTo(snap));
 };
 
@@ -297,6 +303,21 @@ async function install() {
 $('installBtn').onclick = install;
 $('mInstall').onclick = install;
 if (standalone()) $('mInstall').hidden = true;
+
+/* ---------- sync bridge (sync.js) ---------- */
+$('mSync').onclick = () => { close('menuScrim'); hooks.syncClick ? hooks.syncClick() : toast('Sync is still loading. Check your internet and try again.'); };
+window.App = {
+  hooks, toast,
+  get tasks() { return tasks; },
+  replace(arr) { tasks = normalize(arr); Store.save(tasks); render(); },
+  setSync(s) {
+    syncState = s;
+    $('mSyncTitle').textContent = s.on ? 'Sign out of sync' : 'Sync with phone and laptop';
+    $('mSyncSub').textContent = s.label;
+    $('storeNote').textContent = s.on ? 'Tasks sync to your Google account and also stay on this device.' : 'Tasks are saved on this device. Save a backup now and then.';
+    render();
+  }
+};
 
 /* ---------- start ---------- */
 if (tasks && !saved) Store.save(tasks);
