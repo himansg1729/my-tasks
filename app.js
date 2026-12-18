@@ -165,7 +165,7 @@ function openEdit(t, quad) {
   $('saveBtn').textContent = t ? 'Save' : 'Add task';
   $('fInfo').textContent = t ? `Added ${fmt(t.created, true)}${t.done && t.doneAt ? ` · ${t.dropped ? 'Dropped' : 'Done'} ${fmt(t.doneAt, true)}` : ''}` : `Will be saved with today's date, ${fmt(localDay(), true)}.`;
   paintPickers();
-  open('editScrim');
+  openSheet('editScrim');
   setTimeout(() => $('fTitle').focus(), 60);
 }
 $('fTitle').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('editForm').requestSubmit(); } });
@@ -181,12 +181,12 @@ $('editForm').addEventListener('submit', e => {
     Object.assign(editing, { title, list: fList, quad: fQuad, due: $('fDue').value || null, note: $('fNote').value.trim() });
     if (was !== fStatus) Object.assign(editing, { done: fStatus !== 'open', dropped: fStatus === 'dropped', doneAt: fStatus === 'open' ? null : new Date().toISOString() });
     if (moved) editing.order = Date.now();
-    close('editScrim'); commit();
+    closeSheet('editScrim'); commit();
     toast(moved ? `Moved to ${LISTS[fList]} · ${QUADS.find(q => q.id === fQuad).name}` : 'Saved', restoreTo(snap));
   } else {
     tasks.push({ id: uid(), title, list: fList, quad: fQuad, created: new Date().toISOString(), due: $('fDue').value || null, note: $('fNote').value.trim(),
       done: fStatus !== 'open', dropped: fStatus === 'dropped', doneAt: fStatus === 'open' ? null : new Date().toISOString(), order: Date.now() });
-    close('editScrim');
+    closeSheet('editScrim');
     if (fList !== list) { list = fList; ui.list = list; saveUi(); }
     commit(); toast('Task added', restoreTo(snap));
   }
@@ -194,14 +194,14 @@ $('editForm').addEventListener('submit', e => {
 $('delBtn').onclick = () => {
   const snap = snapshot();
   tasks = tasks.filter(t => t.id !== editing.id);
-  close('editScrim'); commit(); toast('Task deleted', restoreTo(snap));
+  closeSheet('editScrim'); commit(); toast('Task deleted', restoreTo(snap));
 };
 
 /* ---------- sheets ---------- */
-function open(id) { $(id).classList.add('open'); }
-function close(id) { $(id).classList.remove('open'); }
-for (const s of document.querySelectorAll('.scrim')) s.addEventListener('click', e => { if (e.target === s) close(s.id); });
-addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.scrim.open').forEach(s => close(s.id)); });
+function openSheet(id) { $(id).classList.add('open'); }
+function closeSheet(id) { $(id).classList.remove('open'); }
+for (const s of document.querySelectorAll('.scrim')) s.addEventListener('click', e => { if (e.target === s) closeSheet(s.id); });
+addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.scrim.open').forEach(s => closeSheet(s.id)); });
 
 /* ---------- header ---------- */
 document.querySelector('.tabs').onclick = e => {
@@ -209,7 +209,7 @@ document.querySelector('.tabs').onclick = e => {
   list = b.dataset.list; ui.list = list; saveUi(); render(); scrollTo({ top: 0 });
 };
 $('fab').onclick = () => openEdit(null);
-$('menuBtn').onclick = () => { $('mExportSub').textContent = `${LISTS[list]}.docx`; open('menuScrim'); };
+$('menuBtn').onclick = () => { $('mExportSub').textContent = `${LISTS[list]}.docx`; openSheet('menuScrim'); };
 $('searchBtn').onclick = () => {
   const box = $('searchBox'); box.classList.toggle('open');
   if (box.classList.contains('open')) $('q').focus(); else { query = ''; $('q').value = ''; render(); }
@@ -228,16 +228,16 @@ function download(name, data, type) {
 }
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const exportList = l => download(`${LISTS[l]}.docx`, Docx.exportDocx(tasks.filter(t => t.list === l)), DOCX);
-$('mExport').onclick = () => { close('menuScrim'); exportList(list) && toast(`Exported ${LISTS[list]}.docx`); };
-$('mExportBoth').onclick = () => { close('menuScrim'); exportList('pro'); setTimeout(() => exportList('per') && toast('Exported both lists'), 600); };
+$('mExport').onclick = () => { closeSheet('menuScrim'); exportList(list) && toast(`Exported ${LISTS[list]}.docx`); };
+$('mExportBoth').onclick = () => { closeSheet('menuScrim'); exportList('pro'); setTimeout(() => exportList('per') && toast('Exported both lists'), 600); };
 $('mBackup').onclick = () => {
-  close('menuScrim');
+  closeSheet('menuScrim');
   download(`my-tasks-backup-${localDay()}.json`, JSON.stringify({ app: 'my-tasks', v: 1, saved: new Date().toISOString(), tasks }, null, 1), 'application/json') && toast('Backup saved');
 };
-$('mRestore').onclick = () => { close('menuScrim'); $('fileJson').click(); };
-$('mImport').onclick = () => { close('menuScrim'); $('fileDocx').click(); };
+$('mRestore').onclick = () => { closeSheet('menuScrim'); $('fileJson').click(); };
+$('mImport').onclick = () => { closeSheet('menuScrim'); $('fileDocx').click(); };
 $('mClear').onclick = () => {
-  close('menuScrim');
+  closeSheet('menuScrim');
   const snap = snapshot(), n = tasks.filter(t => t.list === list && t.done).length;
   if (!n) return toast('No completed tasks in this list');
   tasks = tasks.filter(t => !(t.list === list && t.done)); commit();
@@ -269,11 +269,11 @@ $('fileDocx').onchange = async e => {
 function nextPending() {
   if (!pending.length) return;
   $('pickNote').textContent = pending[0].name;
-  open('pickScrim');
+  openSheet('pickScrim');
 }
 document.querySelector('#pickScrim .actions').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
-  close('pickScrim'); await importFile(pending.shift(), b.dataset.v); nextPending();
+  closeSheet('pickScrim'); await importFile(pending.shift(), b.dataset.v); nextPending();
 };
 async function importFile(f, l) {
   try {
@@ -294,7 +294,7 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || nav
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
 addEventListener('appinstalled', () => { installEvt = null; $('installBtn').hidden = true; toast('Installed. Open My Tasks from your home screen.'); });
 async function install() {
-  close('menuScrim');
+  closeSheet('menuScrim');
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('installBtn').hidden = true; return; }
   if (standalone()) return toast('My Tasks is already installed');
   const inApp = /FBAN|FBAV|Instagram|WhatsApp|; wv\)|GSA\//.test(navigator.userAgent);
@@ -305,7 +305,7 @@ $('mInstall').onclick = install;
 if (standalone()) $('mInstall').hidden = true;
 
 /* ---------- sync bridge (sync.js) ---------- */
-$('mSync').onclick = () => { close('menuScrim'); hooks.syncClick ? hooks.syncClick() : toast('Sync is still loading. Check your internet and try again.'); };
+$('mSync').onclick = () => { closeSheet('menuScrim'); hooks.syncClick ? hooks.syncClick() : toast('Sync is still loading. Check your internet and try again.'); };
 window.App = {
   hooks, toast,
   get tasks() { return tasks; },
