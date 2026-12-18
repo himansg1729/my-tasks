@@ -119,6 +119,13 @@ textarea.in{resize:vertical;min-height:52px;font-family:inherit}
 html,body{touch-action:manipulation}
 .narrow .grid{grid-template-columns:minmax(0,1fr)!important}
 .narrow .scrim{align-items:flex-end!important}.narrow .sheet{border-radius:24px 24px 0 0!important}
+.grip{width:36px;height:44px;margin:-6px -6px -6px 0;display:grid;place-items:center;color:var(--mute);opacity:.55;cursor:grab;touch-action:none;flex:none}
+.grip svg{width:18px;height:18px}.grip:hover{opacity:1}
+.task{background:var(--card)}
+.dragging{position:relative;z-index:3;box-shadow:0 10px 28px rgba(0,0,0,.22);border-radius:12px;transition:none!important}
+.dragging .grip{cursor:grabbing;opacity:1}
+ul .task:not(.dragging){transition:transform .15s}
+@media(prefers-reduced-motion:reduce){ul .task:not(.dragging){transition:none}}
 mark{background:color-mix(in srgb,var(--un) 30%,transparent);color:inherit;border-radius:3px}
 </style>
 <script>
@@ -213,8 +220,8 @@ mark{background:color-mix(in srgb,var(--un) 30%,transparent);color:inherit;borde
 <input type="file" id="fileDocx" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
 <input type="file" id="fileJson" accept=".json,application/json" hidden>
 
-<script src="docx.js?v=8"></script>
-<script src="app.js?v=8"></script>
-<script type="module" src="sync.js?v=8"></script>
+<script src="docx.js?v=9"></script>
+<script src="app.js?v=9"></script>
+<script type="module" src="sync.js?v=9"></script>
 </body>
 </html>

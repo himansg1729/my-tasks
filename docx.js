@@ -119,7 +119,7 @@
   function documentXml(tasks) {
     const parts = [];
     QUADS.forEach((q, i) => {
-      const items = tasks.filter(t => t.quad === q && !t.done);
+      const items = tasks.filter(t => t.quad === q && !t.done).sort((a, b) => (a.order || 0) - (b.order || 0));
       if (i) parts.push(blank(), blank(), blank());
       parts.push(heading(QUAD_NAMES[q], QUAD_COLORS[q]));
       if (!items.length) parts.push(bullet(''));

@@ -68,6 +68,7 @@ function item(t, c) {
   return `<li class="task ${t.done ? 'done' : ''} ${t.dropped ? 'dropped' : ''}" style="--c:${c}">
     <button class="chk" data-act="toggle" data-id="${t.id}" aria-label="${t.done ? 'Reopen' : 'Mark done'}: ${esc(t.title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${mark}</svg></button>
     <button class="body" data-act="edit" data-id="${t.id}"><span class="title">${hl(t.title)}</span>${t.note ? `<span class="cmt">${hl(t.note)}</span>` : ''}<span class="meta">${meta}</span></button>
+    ${!t.done && !query ? `<span class="grip" data-id="${t.id}" aria-label="Drag to reorder" title="Drag to reorder"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>` : ''}
   </li>`;
 }
 function render() {
@@ -140,6 +141,50 @@ $('view').addEventListener('click', e => {
     ui.openDone = [...openDone]; saveUi(); render();
   }
 });
+
+/* ---------- drag to reorder open tasks ---------- */
+let drag = null;
+$('view').addEventListener('pointerdown', e => {
+  const g = e.target.closest('.grip'); if (!g) return;
+  e.preventDefault();
+  const li = g.closest('li'), ul = li.parentElement, items = [...ul.children];
+  const z = parseFloat(document.documentElement.style.zoom) || 1;
+  drag = { li, ul, items, from: items.indexOf(li), to: items.indexOf(li), y0: e.clientY, z,
+    rects: items.map(x => x.getBoundingClientRect()), h: li.getBoundingClientRect().height, id: e.pointerId };
+  li.classList.add('dragging');
+  g.setPointerCapture(e.pointerId);
+});
+$('view').addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dy = e.clientY - drag.y0, { rects, from, items, z } = drag;
+  const mid = rects[from].top + rects[from].height / 2 + dy;
+  let to = from;
+  rects.forEach((r, i) => { if (i < from && mid < r.top + r.height / 2) to = Math.min(to, i); if (i > from && mid > r.top + r.height / 2) to = i; });
+  drag.to = to;
+  items.forEach((x, i) => {
+    if (i === from) return;
+    const shift = from < to && i > from && i <= to ? -drag.h : from > to && i < from && i >= to ? drag.h : 0;
+    x.style.transform = shift ? `translateY(${shift / z}px)` : '';
+  });
+  drag.li.style.transform = `translateY(${dy / z}px)`;
+  if (e.clientY < 90) scrollBy(0, -12); else if (e.clientY > innerHeight - 90) scrollBy(0, 12);
+});
+function endDrag() {
+  if (!drag) return;
+  const { items, from, to } = drag;
+  items.forEach(x => { x.style.transform = ''; x.classList.remove('dragging'); });
+  drag = null;
+  if (from === to) return;
+  const ids = items.map(x => x.querySelector('.grip').dataset.id);
+  ids.splice(to, 0, ids.splice(from, 1)[0]);
+  const snap = snapshot(), byId = new Map(tasks.map(t => [t.id, t]));
+  const orders = ids.map(id => byId.get(id).order).sort((a, b) => a - b);
+  ids.forEach((id, i) => { byId.get(id).order = orders[i] + (i && orders[i] <= orders[i - 1] ? i : 0); });
+  ids.forEach((id, i) => { if (i && byId.get(id).order <= byId.get(ids[i - 1]).order) byId.get(id).order = byId.get(ids[i - 1]).order + 1; });
+  commit(); toast('Order changed', restoreTo(snap));
+}
+$('view').addEventListener('pointerup', endDrag);
+$('view').addEventListener('pointercancel', endDrag);
 
 /* ---------- edit sheet ---------- */
 let editing = null, fList = 'pro', fQuad = 'ui', fStatus = 'open', forcedList = null;
