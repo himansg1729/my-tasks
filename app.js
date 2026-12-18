@@ -71,7 +71,7 @@ function item(t, c) {
   </li>`;
 }
 function render() {
-  $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (syncState.on ? ' · Synced' : '');
+  $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (syncState.on ? ' · Synced' : syncState.error ? ' · Sync not working' : '');
   for (const l of Object.keys(LISTS)) {
     $('tab-' + l).setAttribute('aria-selected', l === list);
     $('n-' + l).textContent = tasks ? tasks.filter(t => t.list === l && !t.done).length : '';
@@ -85,7 +85,7 @@ function render() {
     </section>`;
     $('wImport').onclick = () => $('fileDocx').click();
     $('wSync').onclick = () => hooks.syncClick ? hooks.syncClick() : toast('Sync is still loading. Check your internet and try again.');
-    $('wSync').hidden = syncState.on;
+    $('wSync').hidden = !!syncState.signedIn;
     $('wRestore').onclick = () => $('fileJson').click();
     $('wFresh').onclick = () => { tasks = []; commit(); };
     return;
@@ -312,7 +312,7 @@ window.App = {
   replace(arr) { tasks = normalize(arr); Store.save(tasks); render(); },
   setSync(s) {
     syncState = s;
-    $('mSyncTitle').textContent = s.on ? 'Sign out of sync' : 'Sync with phone and laptop';
+    $('mSyncTitle').textContent = s.signedIn ? 'Sign out of sync' : 'Sync with phone and laptop';
     $('mSyncSub').textContent = s.label;
     $('storeNote').textContent = s.on ? 'Tasks sync to your Google account and also stay on this device.' : 'Tasks are saved on this device. Save a backup now and then.';
     render();

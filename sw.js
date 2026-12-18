@@ -1,6 +1,6 @@
 /* Offline support: serve the app from cache, refresh it in the background.
    Sync traffic (Firestore, sign-in) always goes straight to the network. */
-const CACHE = 'mytasks-v6';
+const CACHE = 'mytasks-v7';
 const FILES = ['./', 'index.html', 'app.js', 'docx.js', 'sync.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 const CACHED_HOSTS = [self.location.host, 'www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' }))))); self.skipWaiting(); });

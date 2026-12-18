@@ -52,8 +52,9 @@ function pushChanges(tasks) {
 onAuthStateChanged(auth, async u => {
   unsub?.(); unsub = null; user = u; App.hooks.afterCommit = null;
   if (!u) { App.setSync({ on: false, label: 'Sign in with Google to keep both in step' }); return; }
-  App.setSync({ on: true, label: `Signed in as ${u.email}` });
+  App.setSync({ on: false, signedIn: true, label: `Signed in as ${u.email} · connecting…` });
   try {
+    try { if (App.tasks?.length) localStorage.setItem('mytasks.presync.' + Date.now(), JSON.stringify(App.tasks)); } catch {}
     const col = collection(db, 'users', u.uid, 'tasks');
     const cloud = (await getDocs(col)).docs.map(d => d.data());
     const ids = new Set(cloud.map(t => t.id)), names = new Set(cloud.map(t => t.list + '|' + t.title.toLowerCase()));
@@ -67,12 +68,17 @@ onAuthStateChanged(auth, async u => {
       const arr = snap.docs.map(d => d.data());
       synced = new Map(arr.map(t => [t.id, ser(t)]));
       App.replace(arr);
-    }, err => App.toast('Sync stopped: ' + (err.code || err.message)));
+      App.setSync({ on: true, signedIn: true, label: `Signed in as ${u.email} · ${arr.length} tasks synced` });
+    }, err => fail(u, err));
     App.hooks.afterCommit = pushChanges;
-  } catch (err) {
-    App.toast('Could not sync: ' + (err.code || err.message));
-  }
+  } catch (err) { fail(u, err); }
 });
+function fail(u, err) {
+  const why = /permission/.test(err.code || err.message) ? 'Firestore rules are not published yet' : (err.code || err.message);
+  App.hooks.afterCommit = null;
+  App.setSync({ on: false, signedIn: true, error: true, label: `Signed in as ${u.email} · NOT syncing: ${why}` });
+  App.toast('Sync is not working: ' + why + '. Your tasks on this device are safe.');
+}
 
 getRedirectResult(auth).catch(err => App.toast('Sign-in failed: ' + (err.code || err.message)));
 
